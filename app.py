@@ -28,6 +28,8 @@ def load_models():
     return model_co2, features_co2, model_fuel, features_fuel
 
 df = load_data()
+q1_co2 = df["CO2 Emissions(g/km)"].quantile(0.25)
+q3_co2 = df["CO2 Emissions(g/km)"].quantile(0.75)
 model_co2, features_co2, model_fuel, features_fuel = load_models()
 
 # ==========================================
@@ -54,15 +56,14 @@ def prepare_ml_input(params, feature_list):
     return input_df
 
 
-def display_eco_rating(co2_val):
-    """Displays a visual environmental impact rating for CO2 emissions."""
-    if co2_val < 130:
-        st.success("🟢 **Eco-Rating: Low Impact** (< 130 g/km) — Fuel-efficient, low-emission vehicle.")
-    elif co2_val <= 200:
-        st.warning("🟡 **Eco-Rating: Moderate Impact** (130 – 200 g/km) — Standard level for combustion engines.")
+def display_eco_rating(co2_val, q1, q3):
+    """Displays a data-driven Eco-Rating based on the dataset's Q1 (25th) and Q3 (75th) quartiles."""
+    if co2_val < q1:
+        st.success(f"🟢 **Eco-Rating: Low Impact** (< {q1:.0f} g/km — Top 25% most efficient vehicles in dataset)")
+    elif co2_val <= q3:
+        st.warning(f"🟡 **Eco-Rating: Moderate Impact** ({q1:.0f} – {q3:.0f} g/km — Interquartile range, middle 50%)")
     else:
-        st.error("🔴 **Eco-Rating: High Impact** (> 200 g/km) — Above-average emissions.")
-
+        st.error(f"🔴 **Eco-Rating: High Impact** (> {q3:.0f} g/km — Top 25% highest emitters in dataset)")
 # ==========================================
 # MAIN INTERFACE
 # ==========================================
@@ -185,7 +186,7 @@ with tab1:
                 delta=f"{prediction - actual_val:+.1f} g/km",
                 delta_color="inverse"
             )
-            display_eco_rating(prediction)
+            display_eco_rating(prediction, q1_co2, q3_co2)
         else:
             X_input = prepare_ml_input(params, features_fuel)
             prediction = model_fuel.predict(X_input)[0]
