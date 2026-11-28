@@ -1,0 +1,5 @@
+Target,Algorithm,MAE,R²
+CO2 Emissions(g/km),Random Forest (Winner),2.1743,0.9957
+CO2 Emissions(g/km),XGBoost,2.1798,0.9963
+Fuel Consumption Comb (L/100 km),Random Forest (Winner),0.4643,0.9502
+Fuel Consumption Comb (L/100 km),XGBoost,0.5498,0.9383
