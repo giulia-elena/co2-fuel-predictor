@@ -9,7 +9,7 @@ Interactive Machine Learning web app that predicts vehicle **CO₂ Emissions (g/
 ### What It Does
 * **Auto-Fill & Simulator:** Pick a `Make` & `Model` to load real specs, then tweak Engine Size, Cylinders, Gears, Transmission, or Fuel Type to test custom scenarios.
 * **Dual Targets:** Switch between CO₂ emissions (with an Eco-Rating indicator) and combined fuel consumption.
-* **Model Insights:** Compare Random Forest vs. XGBoost via live metrics, Feature Importance, and Parity Plots.
+* **Model Insights:** Compare Random Forest vs. XGBoost via metrics, Feature Importance, and Parity Plots.
 
 ### Results (Winning Model: Random Forest)
 * **CO₂ Emissions:** MAE = `2.17 g/km` | $R^2$ = `0.9957`
