@@ -2,7 +2,7 @@
 
 Interactive Machine Learning web app that predicts vehicle **CO₂ Emissions (g/km)** and **Combined Fuel Consumption (L/100 km)** from physical specs, trained on the [Government of Canada Vehicle Dataset](https://www.kaggle.com/datasets/debajyotipodder/co2-emission-by-vehicles).
 
-🔗 **[Launch Live Demo](https://o2-fuel-predictor-bs9whuhvnhg8nuffbetrxc.streamlit.app/)**
+🔗 **[Launch Live Demo](https://co2-fuel-predictor-hku4djjkmqr5meatg7uxuz.streamlit.app/)**
 
 ---
 
