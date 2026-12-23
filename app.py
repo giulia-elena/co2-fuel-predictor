@@ -1,7 +1,12 @@
 import os
+import time
 import pandas as pd
 import joblib
 import streamlit as st
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.metrics import mean_absolute_error, r2_score
+from xgboost import XGBRegressor
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -18,6 +23,10 @@ st.set_page_config(
 @st.cache_data
 def load_data():
     return pd.read_csv("ui_dataset.csv")
+
+@st.cache_data
+def load_ml_data():
+    return pd.read_csv("ml_dataset.csv")
 
 @st.cache_resource
 def load_models():
@@ -64,6 +73,55 @@ def display_eco_rating(co2_val, q1, q3):
         st.warning(f"🟡 **Eco-Rating: Moderate Impact** ({q1:.0f} – {q3:.0f} g/km — Interquartile range, middle 50%)")
     else:
         st.error(f"🔴 **Eco-Rating: High Impact** (> {q3:.0f} g/km — Top 25% highest emitters in dataset)")
+
+
+def render_merged_metrics_table(metrics_df):
+    """Renders model_metrics.csv with merged Target cells (rowspan)."""
+    rows_html = []
+    for target, group in metrics_df.groupby("Target", sort=False):
+        n_rows = len(group)
+        for i, (_, row) in enumerate(group.iterrows()):
+            cells = []
+            if i == 0:
+                cells.append(
+                    f'<td rowspan="{n_rows}" style="vertical-align: middle; font-weight: 600; '
+                    f'padding: 10px 14px; border: 1px solid rgba(128,128,128,0.28);">{target}</td>'
+                )
+            for col in metrics_df.columns:
+                if col == "Target":
+                    continue
+                val = row[col]
+                if pd.api.types.is_float(val):
+                    display_val = f"{val:.4f}"
+                    align = "right"
+                else:
+                    display_val = str(val)
+                    align = "right" if pd.api.types.is_numeric_dtype(metrics_df[col]) else "left"
+                cells.append(
+                    f'<td style="text-align: {align}; padding: 10px 14px; '
+                    f'border: 1px solid rgba(128,128,128,0.28);">{display_val}</td>'
+                )
+            rows_html.append("<tr>" + "".join(cells) + "</tr>")
+
+    header_cells = []
+    for c in metrics_df.columns:
+        th_align = "right" if pd.api.types.is_numeric_dtype(metrics_df[c]) else "left"
+        header_cells.append(
+            f'<th style="text-align: {th_align}; padding: 10px 14px; '
+            f'border: 1px solid rgba(128,128,128,0.28); '
+            f'background-color: rgba(128,128,128,0.12);">{c}</th>'
+        )
+
+    header_html = "".join(header_cells)
+    body_html = "".join(rows_html)
+    table_html = (
+        '<table style="width: 100%; border-collapse: collapse; margin-bottom: 1rem;">'
+        f'<thead><tr>{header_html}</tr></thead>'
+        f'<tbody>{body_html}</tbody>'
+        '</table>'
+    )
+    st.markdown(table_html, unsafe_allow_html=True)
+
 # ==========================================
 # MAIN INTERFACE
 # ==========================================
@@ -85,7 +143,11 @@ st.sidebar.info(
     "then adjust any parameter to test custom scenarios."
 )
 
-tab1, tab2 = st.tabs(["🔧 Simulator & Prediction", "📊 Model Performance"])
+tab1, tab2, tab3 = st.tabs([
+    "🔧 Simulator & Prediction",
+    "📊 Model Performance",
+    "🧪 Hyperparameter Lab"
+])
 
 # ------------------------------------------
 # TAB 1: SIMULATOR & PREDICTION
@@ -209,7 +271,7 @@ with tab2:
 
     if os.path.exists("model_metrics.csv"):
         results_table = pd.read_csv("model_metrics.csv")
-        st.dataframe(results_table, use_container_width=True, hide_index=True)
+        render_merged_metrics_table(results_table)
     else:
         st.warning("Run `trainer.py` first to generate `model_metrics.csv`.")
 
@@ -234,3 +296,154 @@ with tab2:
         )
     else:
         st.warning("Run `trainer.py` first to generate `parity_plots.png`.")
+
+# ------------------------------------------
+# TAB 3: HYPERPARAMETER LAB
+# ------------------------------------------
+with tab3:
+    st.subheader("Interactive Hyperparameter Lab")
+    st.info(
+        "This tab is an isolated sandbox: models trained here run only in memory and "
+        "do **not** overwrite the serialized `.pkl` models used in Tab 1."
+    )
+
+    if not os.path.exists("ml_dataset.csv"):
+        st.warning("File `ml_dataset.csv` not found. Run `data_handler.py` or upload it to the repository.")
+    else:
+        ml_df = load_ml_data()
+
+        lab_c1, lab_c2 = st.columns(2)
+        with lab_c1:
+            lab_target = st.radio(
+                "Target variable",
+                ["CO₂ Emissions (g/km)", "Combined Fuel Consumption (L/100 km)"],
+                horizontal=True,
+                key="lab_target"
+            )
+        with lab_c2:
+            lab_model = st.radio(
+                "Algorithm",
+                ["Random Forest", "XGBoost"],
+                horizontal=True,
+                key="lab_model"
+            )
+
+        with st.form("tuning_form"):
+            st.markdown("**Model Hyperparameters**")
+            p1, p2, p3 = st.columns(3)
+
+            if lab_model == "Random Forest":
+                with p1:
+                    n_estimators = st.slider("Number of Trees (n_estimators)", 10, 300, 100, step=10)
+                with p2:
+                    max_depth = st.slider("Max Depth (0 = Unlimited)", 0, 40, 0, step=1)
+                with p3:
+                    min_samples_leaf = st.slider("Min Samples per Leaf", 1, 20, 1, step=1)
+            else:
+                with p1:
+                    n_estimators = st.slider("Number of Trees (n_estimators)", 10, 300, 100, step=10)
+                with p2:
+                    max_depth = st.slider("Max Depth", 2, 15, 6, step=1)
+                with p3:
+                    learning_rate = st.slider("Learning Rate", 0.01, 0.50, 0.10, step=0.01)
+
+            st.markdown("---")
+            st.markdown("**Evaluation Setup**")
+            s1, _, _ = st.columns(3)
+            with s1:
+                test_size = st.slider("Test Split Ratio", 0.10, 0.40, 0.20, step=0.05)
+
+            run_training = st.form_submit_button(
+                "Train & Evaluate Model",
+                type="primary",
+                use_container_width=True
+            )
+
+        if run_training:
+            if lab_target == "CO₂ Emissions (g/km)":
+                target_col = "CO2 Emissions(g/km)"
+                feature_cols = list(features_co2)
+                unit = "g/km"
+            else:
+                target_col = "Fuel Consumption Comb (L/100 km)"
+                feature_cols = list(features_fuel)
+                unit = "L/100 km"
+
+            missing_cols = [c for c in feature_cols + [target_col] if c not in ml_df.columns]
+            if missing_cols:
+                st.error(f"Missing required columns in `ml_dataset.csv`: {missing_cols[:5]}")
+            else:
+                X = ml_df[feature_cols]
+                y = ml_df[target_col]
+                X_train, X_test, y_train, y_test = train_test_split(
+                    X, y, test_size=test_size, random_state=42
+                )
+
+                if lab_model == "Random Forest":
+                    max_depth_val = None if max_depth == 0 else max_depth
+                    model = RandomForestRegressor(
+                        n_estimators=n_estimators,
+                        max_depth=max_depth_val,
+                        min_samples_leaf=min_samples_leaf,
+                        random_state=42
+                    )
+                else:
+                    model = XGBRegressor(
+                        n_estimators=n_estimators,
+                        max_depth=max_depth,
+                        learning_rate=learning_rate,
+                        random_state=42
+                    )
+
+                with st.spinner(f"Training {lab_model}..."):
+                    start_time = time.perf_counter()
+                    model.fit(X_train, y_train)
+                    elapsed = time.perf_counter() - start_time
+
+                train_pred = model.predict(X_train)
+                test_pred = model.predict(X_test)
+
+                train_mae = mean_absolute_error(y_train, train_pred)
+                test_mae = mean_absolute_error(y_test, test_pred)
+                train_r2 = r2_score(y_train, train_pred)
+                test_r2 = r2_score(y_test, test_pred)
+
+                st.markdown("### Evaluation Results")
+                m1, m2, m3, m4, m5 = st.columns(5)
+                m1.metric("Test MAE", f"{test_mae:.2f} {unit}")
+                m2.metric(
+                    "Train MAE",
+                    f"{train_mae:.2f} {unit}",
+                    delta=f"Gap: {test_mae - train_mae:+.2f} {unit}",
+                    delta_color="off"
+                )
+                m3.metric("Test R²", f"{test_r2:.4f}")
+                m4.metric(
+                    "Train R²",
+                    f"{train_r2:.4f}",
+                    delta=f"Gap: {test_r2 - train_r2:+.4f}",
+                    delta_color="off"
+                )
+                m5.metric("Training Time", f"{elapsed:.2f} s")
+
+                st.caption(
+                    f"Split: {round((1 - test_size) * 100)}% train ({len(X_train)} rows) / "
+                    f"{round(test_size * 100)}% test ({len(X_test)} rows). "
+                    "A noticeably lower Train MAE (or higher Train R²) compared to Test suggests overfitting."
+                )
+
+        if os.path.exists("model_metrics.csv"):
+            st.markdown("---")
+            st.markdown("**Baseline Results (saved models from `trainer.py`)**")
+            render_merged_metrics_table(pd.read_csv("model_metrics.csv"))
+
+            with st.expander("View baseline configuration (hyperparameters & evaluation setup)"):
+                st.markdown(
+                    "**Model Hyperparameters**\n"
+                    "- **Random Forest:** `n_estimators=100`, `max_depth=None` (0 on slider), "
+                    "`min_samples_leaf=1`, `random_state=42`\n"
+                    "- **XGBoost:** `n_estimators=100`, `max_depth=6` (default), "
+                    "`learning_rate=0.1`, `random_state=42`\n\n"
+                    "**Evaluation Setup**\n"
+                    "- **Data split:** `test_size=0.20` (80% train / 20% test)"
+                )
